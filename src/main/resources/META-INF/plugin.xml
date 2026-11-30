@@ -43,6 +43,11 @@
                                  bundle="messages.ToolsFleetBundle"/>
     </extensions>
 
+    <projectListeners>
+        <listener class="dev.ashenarx.tools.fleet.ToolWindowHistoryListener"
+                  topic="com.intellij.openapi.wm.ex.ToolWindowManagerListener"/>
+    </projectListeners>
+
     <actions>
         <action id="ToolsFleet.ShowToolWindows"
                 class="dev.ashenarx.tools.fleet.ShowToolWindowsAction"

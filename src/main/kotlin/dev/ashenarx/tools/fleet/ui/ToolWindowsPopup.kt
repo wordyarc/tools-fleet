@@ -3,6 +3,8 @@ package dev.ashenarx.tools.fleet.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -21,39 +23,40 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import com.intellij.ui.Gray
+import com.intellij.ui.JBColor
+import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.UIUtil
 import dev.ashenarx.tools.fleet.ToolWindowItem
 import dev.ashenarx.tools.fleet.ToolsFleetBundle
-import org.jetbrains.jewel.bridge.retrieveColorOrNull
-import org.jetbrains.jewel.bridge.retrieveColorOrUnspecified
+import org.jetbrains.jewel.bridge.toComposeColor
 import org.jetbrains.jewel.foundation.theme.JewelTheme
 import org.jetbrains.jewel.ui.component.Text
 import org.jetbrains.jewel.ui.component.TextField
@@ -63,28 +66,33 @@ import java.awt.image.BufferedImage
 import kotlin.math.max
 import javax.swing.Icon as SwingIcon
 
+private val ICON_SIZE = 16.dp
+
 @Composable
 internal fun ToolWindowsPopup(
-    items: List<ToolWindowItem>,
+    state: ToolWindowsPopupState,
     onClose: () -> Unit,
     onCloseToolWindow: (String) -> Unit,
     onSelect: (ToolWindowItem) -> Unit,
 ) {
-    val viewModel = viewModel { ToolWindowsPopupViewModel(items) }
-    val uiState by viewModel.uiState.collectAsState()
-    val search = rememberTextFieldState()
-    val rows = remember(uiState.activeItems, uiState.recentItems, uiState.newItems) { uiState.toRows() }
-
-    LaunchedEffect(search, viewModel) {
-        snapshotFlow { search.text.toString() }.collect(viewModel::setQuery)
-    }
-
+    val uiState = state.uiState
+    val rows = remember(uiState.groups) { uiState.toRows() }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .onPreviewKeyEvent { event ->
+                event.type == KeyEventType.KeyDown &&
+                    state.handleKey(event.key, onClose, onCloseToolWindow, onSelect)
+            }
+            .pointerInput(focusRequester) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    focusRequester.requestFocus()
+                }
+            }
             .background(JewelTheme.globalColors.panelBackground)
             .padding(horizontal = 10.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -92,47 +100,11 @@ internal fun ToolWindowsPopup(
         Text(ToolsFleetBundle.message("popup.title"), modifier = Modifier.padding(horizontal = 4.dp))
 
         TextField(
-            state = search,
+            state = state.search,
             placeholder = { Text(ToolsFleetBundle.message("popup.search.placeholder")) },
             modifier = Modifier
                 .fillMaxWidth()
-                .focusRequester(focusRequester)
-                .onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-
-                    when (event.key) {
-                        Key.DirectionDown -> {
-                            viewModel.moveSelection(1)
-                            true
-                        }
-
-                        Key.DirectionUp -> {
-                            viewModel.moveSelection(-1)
-                            true
-                        }
-
-                        Key.Enter -> {
-                            uiState.selectedItem?.let(onSelect)
-                            true
-                        }
-
-                        Key.Delete, Key.Backspace -> {
-                            if (search.text.isEmpty()) {
-                                viewModel.closeSelected()?.let(onCloseToolWindow)
-                                true
-                            } else {
-                                false
-                            }
-                        }
-
-                        Key.Escape -> {
-                            if (search.text.isEmpty()) onClose() else search.setTextAndPlaceCursorAtEnd("")
-                            true
-                        }
-
-                        else -> false
-                    }
-                },
+                .focusRequester(focusRequester),
         )
 
         if (uiState.isEmpty) {
@@ -153,6 +125,46 @@ internal fun ToolWindowsPopup(
     }
 }
 
+private fun ToolWindowsPopupState.handleKey(
+    key: Key,
+    onClose: () -> Unit,
+    onCloseToolWindow: (String) -> Unit,
+    onSelect: (ToolWindowItem) -> Unit,
+): Boolean = when (key) {
+    Key.DirectionDown -> {
+        moveSelection(1)
+        true
+    }
+
+    Key.DirectionUp -> {
+        moveSelection(-1)
+        true
+    }
+
+    Key.Enter -> {
+        uiState.selectedItem?.let(onSelect)
+        true
+    }
+
+    Key.Delete, Key.Backspace -> {
+        if (isSearchEmpty) {
+            closeSelected()?.let(onCloseToolWindow)
+            true
+        } else {
+            false
+        }
+    }
+
+    Key.Escape -> {
+        if (isSearchEmpty) onClose() else clearSearch()
+        true
+    }
+
+    Key.Tab -> true
+
+    else -> false
+}
+
 @Composable
 private fun ToolWindowRows(
     rows: List<PopupRow>,
@@ -160,6 +172,7 @@ private fun ToolWindowRows(
     onSelect: (ToolWindowItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = remember(JewelTheme.isDark) { RowColors.fromTheme() }
     val listState = rememberLazyListState()
     LaunchedEffect(rows, selectedId) {
         val index = rows.indexOfFirst { it is PopupRow.Item && it.value.id == selectedId }
@@ -176,6 +189,7 @@ private fun ToolWindowRows(
                 is PopupRow.Item -> ToolWindowRow(
                     item = row.value,
                     selected = row.value.id == selectedId,
+                    colors = colors,
                     onClick = { if (row.value.isAvailable) onSelect(row.value) },
                 )
             }
@@ -193,17 +207,13 @@ private fun SectionTitle(title: String) {
 }
 
 @Composable
-private fun ToolWindowRow(item: ToolWindowItem, selected: Boolean, onClick: () -> Unit) {
+private fun ToolWindowRow(item: ToolWindowItem, selected: Boolean, colors: RowColors, onClick: () -> Unit) {
     val style = JewelTheme.simpleListItemStyle
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
-    val selectedBackground = retrieveColorOrNull("List.selectionBackground")
-        ?: JewelTheme.globalColors.outlines.focused
-    val hoverBackground = retrieveColorOrNull("List.hoverBackground")
-        ?: selectedBackground.copy(alpha = 0.4f)
     val background = when {
-        selected -> selectedBackground
-        hovered && item.isAvailable -> hoverBackground
+        selected -> colors.selectedBackground
+        hovered && item.isAvailable -> colors.hoverBackground
         else -> Color.Transparent
     }
 
@@ -215,6 +225,7 @@ private fun ToolWindowRow(item: ToolWindowItem, selected: Boolean, onClick: () -
             .padding(horizontal = 2.dp)
             .background(background, RoundedCornerShape(style.metrics.selectionBackgroundCornerSize))
             .hoverable(interactionSource, enabled = item.isAvailable)
+            .focusProperties { canFocus = false }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -227,21 +238,53 @@ private fun ToolWindowRow(item: ToolWindowItem, selected: Boolean, onClick: () -
         ToolWindowIcon(item.icon)
         Spacer(Modifier.width(8.dp))
 
-        val matchBackground = retrieveColorOrUnspecified("SearchMatch.startBackground")
-        val title = remember(item, matchBackground) { item.highlightedTitle(matchBackground) }
-        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        val title = remember(item, colors) { item.highlightedTitle(colors) }
+        Text(
+            text = title,
+            color = if (selected) colors.selectedContent else Color.Unspecified,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
 
         item.shortcut?.let { shortcut ->
             Spacer(Modifier.width(8.dp))
-            Text(shortcut, color = JewelTheme.globalColors.text.info, maxLines = 1)
+            Text(
+                text = shortcut,
+                color = if (selected) colors.selectedContent else JewelTheme.globalColors.text.info,
+                maxLines = 1,
+            )
         }
     }
 }
 
-private fun ToolWindowItem.highlightedTitle(background: Color): AnnotatedString {
+@Immutable
+private class RowColors(
+    val selectedBackground: Color,
+    val selectedContent: Color,
+    val hoverBackground: Color,
+    val matchBackground: Color,
+    val matchContent: Color,
+) {
+    companion object {
+        fun fromTheme(): RowColors = RowColors(
+            selectedBackground = JBUI.CurrentTheme.List.Selection.background(true).toComposeColor(),
+            selectedContent = JBUI.CurrentTheme.List.Selection.foreground(true).toComposeColor(),
+            hoverBackground = JBUI.CurrentTheme.List.Hover.background(true).toComposeColor(),
+            matchBackground = UIUtil.getSearchMatchGradientStartColor().toComposeColor(),
+            matchContent = JBColor(Gray._50, Gray._0).toComposeColor(),
+        )
+    }
+}
+
+private fun ToolWindowItem.highlightedTitle(colors: RowColors): AnnotatedString {
     if (titleHighlights.isEmpty()) return AnnotatedString(title)
 
-    val style = SpanStyle(background = background, fontWeight = FontWeight.Bold)
+    val style = SpanStyle(
+        color = colors.matchContent,
+        background = colors.matchBackground,
+        fontWeight = FontWeight.Bold,
+    )
     return buildAnnotatedString {
         append(title)
         titleHighlights.forEach { addStyle(style, it.first, it.last + 1) }
@@ -250,26 +293,34 @@ private fun ToolWindowItem.highlightedTitle(background: Color): AnnotatedString 
 
 @Composable
 private fun ToolWindowIcon(icon: SwingIcon?) {
-    val painter = remember(icon) { icon?.toPainterOrNull() }
-    if (painter == null) {
-        Spacer(Modifier.size(16.dp))
+    val sizePx = with(LocalDensity.current) { ICON_SIZE.roundToPx() }
+    val bitmap = remember(icon, sizePx) { icon?.rasterize(sizePx)?.toComposeImageBitmap() }
+    if (bitmap == null) {
+        Spacer(Modifier.size(ICON_SIZE))
     } else {
-        Image(painter = painter, contentDescription = null, modifier = Modifier.size(16.dp))
+        Image(bitmap = bitmap, contentDescription = null, modifier = Modifier.size(ICON_SIZE))
     }
 }
 
-private fun SwingIcon.toPainterOrNull(): Painter? = runCatching {
-    val image = BufferedImage(max(1, iconWidth), max(1, iconHeight), BufferedImage.TYPE_INT_ARGB)
-    val graphics = image.createGraphics()
-    try {
-        graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
-        graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        paintIcon(null, graphics, 0, 0)
-    } finally {
-        graphics.dispose()
-    }
-    BitmapPainter(image.toComposeImageBitmap())
-}.getOrNull()
+internal fun SwingIcon.rasterize(sizePx: Int): BufferedImage? {
+    val iconSize = max(iconWidth, iconHeight)
+    if (iconSize <= 0 || sizePx <= 0) return null
+
+    return runCatching {
+        val image = BufferedImage(sizePx, sizePx, BufferedImage.TYPE_INT_ARGB)
+        val graphics = image.createGraphics()
+        try {
+            graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
+            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            val scale = sizePx.toDouble() / iconSize
+            graphics.scale(scale, scale)
+            paintIcon(null, graphics, (iconSize - iconWidth) / 2, (iconSize - iconHeight) / 2)
+        } finally {
+            graphics.dispose()
+        }
+        image
+    }.getOrNull()
+}
 
 private sealed interface PopupRow {
     val key: String
@@ -284,16 +335,15 @@ private sealed interface PopupRow {
 }
 
 private fun ToolWindowsUiState.toRows(): List<PopupRow> = buildList {
-    if (activeItems.isNotEmpty()) {
-        add(PopupRow.Section(ToolsFleetBundle.message("popup.section.active")))
-        activeItems.mapTo(this, PopupRow::Item)
+    groups.forEach { group ->
+        group.kind.title()?.let { add(PopupRow.Section(it)) }
+        group.items.mapTo(this, PopupRow::Item)
     }
-    if (recentItems.isNotEmpty()) {
-        add(PopupRow.Section(ToolsFleetBundle.message("popup.section.recent")))
-        recentItems.mapTo(this, PopupRow::Item)
-    }
-    if (newItems.isNotEmpty()) {
-        add(PopupRow.Section(ToolsFleetBundle.message("popup.section.new")))
-        newItems.mapTo(this, PopupRow::Item)
-    }
+}
+
+private fun ToolWindowGroupKind.title(): String? = when (this) {
+    ToolWindowGroupKind.Active -> ToolsFleetBundle.message("popup.section.active")
+    ToolWindowGroupKind.Recent -> ToolsFleetBundle.message("popup.section.recent")
+    ToolWindowGroupKind.New -> ToolsFleetBundle.message("popup.section.new")
+    ToolWindowGroupKind.Matches -> null
 }

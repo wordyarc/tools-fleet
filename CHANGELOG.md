@@ -4,6 +4,13 @@ The topmost section is published as the plugin's change notes.
 
 ## 1.*.*
 
+- Search results form a single list ordered by how well each tool window matches, so the best match is selected first.
+- Recent lists hidden tool windows by when they were last used, and the history survives IDE restarts.
+- Tool window icons are sharp on HiDPI screens.
+- The selected row uses the theme's list selection colours, so its text stays readable in every theme.
+- The popup is centred in the IDE window it opens from and sized to fit it. It can be resized, and a size set by hand is remembered.
+- The keyboard keeps working after clicking inside the popup or pressing <kbd>Tab</kbd>.
+
 ## 1.0.1
 
 - The popup responds to the keyboard and the mouse again on 2026.2.3, where typing, <kbd>Up</kbd>, <kbd>Down</kbd> and <kbd>Enter</kbd> had stopped working.

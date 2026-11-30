@@ -25,10 +25,6 @@ repositories {
 }
 
 dependencies {
-    implementation(libs.lifecycleViewmodelCompose) {
-        isTransitive = false
-    }
-
     testImplementation(libs.junitJupiter)
     testRuntimeOnly(libs.junitPlatformLauncher)
     testRuntimeOnly(libs.junit4)

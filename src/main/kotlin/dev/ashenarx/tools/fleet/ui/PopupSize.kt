@@ -14,6 +14,9 @@ private const val EDGE_MARGIN = 32
 internal val DEFAULT_POPUP_SIZE: Dimension
     get() = Dimension(640, 640)
 
+internal val MIN_POPUP_SIZE: Dimension
+    get() = Dimension(360, 280)
+
 internal fun popupSizeFor(windowSize: Dimension): Dimension = Dimension(
     boundedSize(windowSize.width, WIDTH_RATIO, MIN_WIDTH, MAX_WIDTH),
     boundedSize(windowSize.height, HEIGHT_RATIO, MIN_HEIGHT, MAX_HEIGHT),
