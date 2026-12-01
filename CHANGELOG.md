@@ -2,6 +2,8 @@
 
 The topmost section is published as the plugin's change notes.
 
+## 1.*.*
+
 ## 1.1.0
 
 - The default shortcut is <kbd>Alt+S</kbd> (<kbd>Ctrl+Opt+T</kbd> on macOS) instead of <kbd>Ctrl+Alt+F2</kbd>, which switches virtual consoles on Linux and needs <kbd>Fn</kbd> on Mac laptops. A shortcut changed in the keymap is kept.
