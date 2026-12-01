@@ -6,7 +6,7 @@
     <description><![CDATA[
         Find and open IDE tool windows from a keyboard-driven popup.<br/>
         <br/>
-        Press <kbd>Ctrl+Alt+F2</kbd> (<kbd>Cmd+Opt+F2</kbd> on macOS) to open Tool Finder, and again to close it.
+        Press <kbd>Alt+S</kbd> (<kbd>Ctrl+Opt+T</kbd> on macOS) to open Tool Finder, and again to close it.
         The tool window used before the current one is selected first. Type to filter tool windows by name or ID and
         to find tabs inside them, such as terminal sessions and run configurations. Pinned tool windows come first,
         followed by active, recent and new ones, and each row shows the tool window's own IDE shortcut when it has
@@ -64,7 +64,10 @@
                 text="Tool Finder"
                 description="Find and open IDE tool windows">
             <add-to-group group-id="ToolsMenu" anchor="first"/>
-            <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt F2"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="alt S"/>
+            <keyboard-shortcut keymap="Emacs" first-keystroke="alt S" remove="true"/>
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="ctrl alt T" replace-all="true"/>
+            <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl alt T" replace-all="true"/>
         </action>
     </actions>
 </idea-plugin>
