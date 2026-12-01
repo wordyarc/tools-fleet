@@ -15,9 +15,11 @@
 
 Tool Finder is an IntelliJ Platform plugin for finding tool windows without navigating the IDE menus.
 
-Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F2</kbd> (<kbd>Cmd</kbd>+<kbd>Opt</kbd>+<kbd>F2</kbd> on macOS), then type
-to filter tool windows by name. The list separates visible, previously opened and unopened tool windows, and each
-row shows the tool window's own IDE shortcut when it has one.
+Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F2</kbd> (<kbd>Cmd</kbd>+<kbd>Opt</kbd>+<kbd>F2</kbd> on macOS). The tool
+window you used before the current one is already selected, so <kbd>Enter</kbd> switches back to it. Type to filter
+tool windows by name or ID and to find tabs inside them, such as terminal sessions, run configurations and Git tabs.
+Pinned tool windows come first, followed by visible, previously used and unused ones, and each row shows the tool
+window's own IDE shortcut when it has one.
 
 ## Screenshots
 
@@ -27,14 +29,23 @@ row shows the tool window's own IDE shortcut when it has one.
 
 ## Shortcuts
 
-| Key                                          | Action                                                           |
-|----------------------------------------------|------------------------------------------------------------------|
-| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F2</kbd> | Open or close Tool Finder                                        |
-| Type                                         | Filter tool windows by name or ID                                |
-| <kbd>Up</kbd> / <kbd>Down</kbd>              | Move the selection                                               |
-| <kbd>Enter</kbd>                             | Activate the selected tool window, or hide it when it is focused |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd>     | Hide the selected active tool window when search is empty        |
-| <kbd>Esc</kbd>                               | Clear the search, then close the popup                           |
+| Key                                                   | Action                                                                     |
+|-------------------------------------------------------|----------------------------------------------------------------------------|
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F2</kbd>          | Open or close Tool Finder                                                  |
+| Type                                                  | Filter tool windows by name or ID, and find their tabs                     |
+| <kbd>Up</kbd> / <kbd>Down</kbd>                       | Move the selection                                                         |
+| <kbd>Page Up</kbd> / <kbd>Page Down</kbd>             | Move the selection by a page                                               |
+| <kbd>Home</kbd> / <kbd>End</kbd>                      | Select the first or the last row                                           |
+| <kbd>Enter</kbd>                                      | Activate the selected tool window or tab, or hide the focused tool window  |
+| <kbd>Shift</kbd>+<kbd>Enter</kbd>                     | Show the selected tool window without focusing it                          |
+| <kbd>Alt</kbd>+<kbd>Enter</kbd> or right-click        | Pin, hide, move, resize or maximize the selected tool window               |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd>              | Hide the selected active tool window when search is empty                  |
+| <kbd>Esc</kbd>                                        | Clear the search, then close the popup                                     |
+
+Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and press <kbd>F2</kbd> again to move through the list, like the Switcher.
+Releasing the modifiers opens the selected tool window, and adding <kbd>Shift</kbd> moves back.
+
+The footer hides all tool windows, restores the default layout or opens **Layouts** to switch to a saved one.
 
 On macOS, the default shortcut is <kbd>Cmd</kbd>+<kbd>Opt</kbd>+<kbd>F2</kbd>.
 

@@ -32,8 +32,9 @@ class ToolWindowMatcherTest {
     }
 
     @Test
-    fun `a typo in the query still matches`() {
-        assertNotNull(ToolWindowMatcher("termnal").matchOrNull("Terminal"))
+    fun `a typo in the query matches only when typos are tolerated`() {
+        assertNull(ToolWindowMatcher("termnal").matchOrNull("Terminal"))
+        assertNotNull(ToolWindowMatcher("termnal", typoTolerant = true).matchOrNull("Terminal"))
     }
 
     @Test

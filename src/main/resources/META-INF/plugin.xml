@@ -7,17 +7,27 @@
         Find and open IDE tool windows from a keyboard-driven popup.<br/>
         <br/>
         Press <kbd>Ctrl+Alt+F2</kbd> (<kbd>Cmd+Opt+F2</kbd> on macOS) to open Tool Finder, and again to close it.
-        Type to filter tool windows by name or ID. The list separates active, recent and new tool windows, and each
-        row shows the tool window's own IDE shortcut when it has one.<br/>
+        The tool window used before the current one is selected first. Type to filter tool windows by name or ID and
+        to find tabs inside them, such as terminal sessions and run configurations. Pinned tool windows come first,
+        followed by active, recent and new ones, and each row shows the tool window's own IDE shortcut when it has
+        one.<br/>
         <br/>
         <b>Shortcuts</b>
         <ul>
-            <li><kbd>Up</kbd> / <kbd>Down</kbd> - move the selection</li>
+            <li><kbd>Up</kbd> / <kbd>Down</kbd>, <kbd>Page Up</kbd> / <kbd>Page Down</kbd>, <kbd>Home</kbd> /
+                <kbd>End</kbd> - move the selection</li>
             <li><kbd>Enter</kbd> - activate the selected tool window, or hide it when it is the focused one</li>
+            <li><kbd>Shift+Enter</kbd> - show the selected tool window without focusing it</li>
+            <li><kbd>Alt+Enter</kbd> or a right-click - pin, hide, move, resize or maximize the selected tool
+                window</li>
             <li><kbd>Delete</kbd> / <kbd>Backspace</kbd> - hide the selected active tool window while the search
                 field is empty</li>
             <li><kbd>Esc</kbd> - clear the search, then close the popup</li>
         </ul>
+        Hold the modifiers and press the shortcut again to move through the list, like the Switcher. Releasing them
+        opens the selected tool window, and <kbd>Shift</kbd> moves back. The footer hides all tool windows, restores
+        the default layout or switches to a saved layout.<br/>
+        <br/>
         Unavailable tool windows can be included under <b>Settings | Tools | Tool Finder</b>. They are shown dimmed
         and cannot be activated in the current context. The same page toggles the tool window shortcuts.<br/>
         <br/>

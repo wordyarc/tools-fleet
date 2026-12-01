@@ -20,14 +20,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -37,33 +40,47 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.intellij.openapi.keymap.KeymapUtil
 import com.intellij.ui.Gray
 import com.intellij.ui.JBColor
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
-import dev.ashenarx.tools.fleet.ToolWindowItem
 import dev.ashenarx.tools.fleet.ToolsFleetBundle
 import org.jetbrains.jewel.bridge.toComposeColor
 import org.jetbrains.jewel.foundation.theme.JewelTheme
+import org.jetbrains.jewel.ui.component.Link
 import org.jetbrains.jewel.ui.component.Text
 import org.jetbrains.jewel.ui.component.TextField
 import org.jetbrains.jewel.ui.theme.simpleListItemStyle
 import java.awt.RenderingHints
+import java.awt.event.InputEvent
 import java.awt.image.BufferedImage
+import javax.swing.KeyStroke
 import kotlin.math.max
+import java.awt.event.KeyEvent as AwtKeyEvent
 import javax.swing.Icon as SwingIcon
 
 private val ICON_SIZE = 16.dp
@@ -71,13 +88,15 @@ private val ICON_SIZE = 16.dp
 @Composable
 internal fun ToolWindowsPopup(
     state: ToolWindowsPopupState,
+    footerLinks: List<FooterLink>,
+    onCommand: (PopupCommand) -> Unit,
     onClose: () -> Unit,
     onCloseToolWindow: (String) -> Unit,
-    onSelect: (ToolWindowItem) -> Unit,
 ) {
     val uiState = state.uiState
     val rows = remember(uiState.groups) { uiState.toRows() }
     val focusRequester = remember { FocusRequester() }
+    val listState = rememberLazyListState()
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     Column(
@@ -85,7 +104,7 @@ internal fun ToolWindowsPopup(
             .fillMaxSize()
             .onPreviewKeyEvent { event ->
                 event.type == KeyEventType.KeyDown &&
-                    state.handleKey(event.key, onClose, onCloseToolWindow, onSelect)
+                    state.handleKey(event, listState.pageSize(), onCommand, onClose, onCloseToolWindow)
             }
             .pointerInput(focusRequester) {
                 awaitEachGesture {
@@ -107,75 +126,74 @@ internal fun ToolWindowsPopup(
                 .focusRequester(focusRequester),
         )
 
-        if (uiState.isEmpty) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            if (uiState.isEmpty) {
                 Text(
                     text = ToolsFleetBundle.message("popup.empty"),
                     color = JewelTheme.globalColors.text.disabled,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            } else {
+                ToolWindowRows(
+                    rows = rows,
+                    selectedKey = uiState.selectedKey,
+                    listState = listState,
+                    onCommand = onCommand,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
-        } else {
-            ToolWindowRows(
-                rows = rows,
-                selectedId = uiState.selectedId,
-                onSelect = onSelect,
-                modifier = Modifier.fillMaxSize(),
-            )
         }
+
+        Footer(links = footerLinks, onCommand = onCommand)
     }
 }
 
 private fun ToolWindowsPopupState.handleKey(
-    key: Key,
+    event: KeyEvent,
+    pageSize: Int,
+    onCommand: (PopupCommand) -> Unit,
     onClose: () -> Unit,
     onCloseToolWindow: (String) -> Unit,
-    onSelect: (ToolWindowItem) -> Unit,
-): Boolean = when (key) {
-    Key.DirectionDown -> {
-        moveSelection(1)
-        true
-    }
-
-    Key.DirectionUp -> {
-        moveSelection(-1)
-        true
-    }
-
-    Key.Enter -> {
-        uiState.selectedItem?.let(onSelect)
-        true
-    }
-
-    Key.Delete, Key.Backspace -> {
-        if (isSearchEmpty) {
+): Boolean {
+    when (event.key) {
+        Key.DirectionDown -> moveSelection(1)
+        Key.DirectionUp -> moveSelection(-1)
+        Key.PageDown -> moveSelection(pageSize, wrap = false)
+        Key.PageUp -> moveSelection(-pageSize, wrap = false)
+        Key.MoveHome -> selectFirst()
+        Key.MoveEnd -> selectLast()
+        Key.Enter, Key.NumPadEnter -> uiState.selectedEntry?.let { onCommand(it.commandFor(event)) }
+        Key.Delete, Key.Backspace -> {
+            if (!isSearchEmpty) return false
             closeSelected()?.let(onCloseToolWindow)
-            true
-        } else {
-            false
         }
+
+        Key.Escape -> if (isSearchEmpty) onClose() else clearSearch()
+        Key.Tab -> Unit
+        else -> return false
     }
-
-    Key.Escape -> {
-        if (isSearchEmpty) onClose() else clearSearch()
-        true
-    }
-
-    Key.Tab -> true
-
-    else -> false
+    return true
 }
+
+private fun ToolWindowEntry.commandFor(event: KeyEvent): PopupCommand = when {
+    event.isAltPressed -> PopupCommand.ShowActions(this)
+    event.isShiftPressed -> PopupCommand.Open(this, focus = false)
+    else -> PopupCommand.Open(this, focus = true)
+}
+
+private fun LazyListState.pageSize(): Int = (layoutInfo.visibleItemsInfo.size - 1).coerceAtLeast(1)
 
 @Composable
 private fun ToolWindowRows(
     rows: List<PopupRow>,
-    selectedId: String?,
-    onSelect: (ToolWindowItem) -> Unit,
+    selectedKey: String?,
+    listState: LazyListState,
+    onCommand: (PopupCommand) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = remember(JewelTheme.isDark) { RowColors.fromTheme() }
-    val listState = rememberLazyListState()
-    LaunchedEffect(rows, selectedId) {
-        val index = rows.indexOfFirst { it is PopupRow.Item && it.value.id == selectedId }
+    LaunchedEffect(rows, selectedKey) {
+        val index = rows.indexOfFirst { it is PopupRow.Entry && it.entry.key == selectedKey }
         val visibleItems = listState.layoutInfo.visibleItemsInfo
         if (index >= 0 && visibleItems.isNotEmpty() && visibleItems.none { it.index == index }) {
             listState.scrollToItem(index)
@@ -186,11 +204,11 @@ private fun ToolWindowRows(
         items(rows, key = PopupRow::key) { row ->
             when (row) {
                 is PopupRow.Section -> SectionTitle(row.title)
-                is PopupRow.Item -> ToolWindowRow(
-                    item = row.value,
-                    selected = row.value.id == selectedId,
+                is PopupRow.Entry -> ToolWindowRow(
+                    row = row,
+                    selected = row.entry.key == selectedKey,
                     colors = colors,
-                    onClick = { if (row.value.isAvailable) onSelect(row.value) },
+                    onCommand = onCommand,
                 )
             }
         }
@@ -207,55 +225,121 @@ private fun SectionTitle(title: String) {
 }
 
 @Composable
-private fun ToolWindowRow(item: ToolWindowItem, selected: Boolean, colors: RowColors, onClick: () -> Unit) {
+private fun ToolWindowRow(row: PopupRow.Entry, selected: Boolean, colors: RowColors, onCommand: (PopupCommand) -> Unit) {
+    val entry = row.entry
     val style = JewelTheme.simpleListItemStyle
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
+    val currentEntry by rememberUpdatedState(entry)
     val background = when {
         selected -> colors.selectedBackground
-        hovered && item.isAvailable -> colors.hoverBackground
+        hovered && entry.isSelectable -> colors.hoverBackground
         else -> Color.Transparent
     }
+    val showsVisibility = row.showsVisibility && entry.isVisibleToolWindow
+    val visibleDescription = ToolsFleetBundle.message("popup.state.visible")
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(JewelTheme.globalMetrics.rowHeight)
-            .alpha(if (item.isAvailable) 1f else 0.5f)
+            .alpha(if (entry.isSelectable) 1f else 0.5f)
             .padding(horizontal = 2.dp)
             .background(background, RoundedCornerShape(style.metrics.selectionBackgroundCornerSize))
-            .hoverable(interactionSource, enabled = item.isAvailable)
+            .semantics(mergeDescendants = true) {
+                this.selected = selected
+                if (entry.item.isVisible) stateDescription = visibleDescription
+            }
+            .hoverable(interactionSource, enabled = entry.isSelectable)
+            .pointerInput(entry.isSelectable) {
+                if (!entry.isSelectable) return@pointerInput
+                awaitEachGesture {
+                    val event = awaitPointerEvent()
+                    if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                        event.changes.forEach(PointerInputChange::consume)
+                        onCommand(PopupCommand.ShowActions(currentEntry))
+                    }
+                }
+            }
             .focusProperties { canFocus = false }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                enabled = item.isAvailable,
-                onClick = onClick,
+                enabled = entry.isSelectable,
+                onClick = { onCommand(PopupCommand.Open(currentEntry, focus = true)) },
             )
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ToolWindowIcon(item.icon)
+        ToolWindowIcon(entry.icon)
         Spacer(Modifier.width(8.dp))
 
-        val title = remember(item, colors) { item.highlightedTitle(colors) }
-        Text(
-            text = title,
-            color = if (selected) colors.selectedContent else Color.Unspecified,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            val title = remember(entry, colors) { entry.highlightedTitle(colors) }
+            Text(
+                text = title,
+                color = if (selected) colors.selectedContent else Color.Unspecified,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
 
-        item.shortcut?.let { shortcut ->
+            if (showsVisibility) {
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .background(if (selected) colors.selectedContent else colors.visibleMarker, CircleShape),
+                )
+            }
+        }
+
+        val secondary = if (entry.tab != null) entry.item.title else entry.item.shortcut
+        secondary?.let { text ->
             Spacer(Modifier.width(8.dp))
             Text(
-                text = shortcut,
+                text = text,
                 color = if (selected) colors.selectedContent else JewelTheme.globalColors.text.info,
                 maxLines = 1,
             )
         }
     }
+}
+
+@Composable
+private fun Footer(links: List<FooterLink>, onCommand: (PopupCommand) -> Unit) {
+    val hint = remember { popupHint() }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        links.forEach { link ->
+            Link(
+                text = link.text,
+                onClick = { onCommand(PopupCommand.RunAction(link.actionId)) },
+                enabled = link.isEnabled,
+                modifier = Modifier.focusProperties { canFocus = false },
+            )
+        }
+        Text(
+            text = hint,
+            color = JewelTheme.globalColors.text.info,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+private fun popupHint(): String {
+    fun enterWith(modifier: Int) = KeymapUtil.getKeystrokeText(KeyStroke.getKeyStroke(AwtKeyEvent.VK_ENTER, modifier))
+    return ToolsFleetBundle.message(
+        "popup.hint",
+        enterWith(InputEvent.SHIFT_DOWN_MASK),
+        enterWith(InputEvent.ALT_DOWN_MASK),
+    )
 }
 
 @Immutable
@@ -265,6 +349,7 @@ private class RowColors(
     val hoverBackground: Color,
     val matchBackground: Color,
     val matchContent: Color,
+    val visibleMarker: Color,
 ) {
     companion object {
         fun fromTheme(): RowColors = RowColors(
@@ -273,12 +358,13 @@ private class RowColors(
             hoverBackground = JBUI.CurrentTheme.List.Hover.background(true).toComposeColor(),
             matchBackground = UIUtil.getSearchMatchGradientStartColor().toComposeColor(),
             matchContent = JBColor(Gray._50, Gray._0).toComposeColor(),
+            visibleMarker = JBUI.CurrentTheme.Focus.focusColor().toComposeColor(),
         )
     }
 }
 
-private fun ToolWindowItem.highlightedTitle(colors: RowColors): AnnotatedString {
-    if (titleHighlights.isEmpty()) return AnnotatedString(title)
+private fun ToolWindowEntry.highlightedTitle(colors: RowColors): AnnotatedString {
+    if (highlights.isEmpty()) return AnnotatedString(title)
 
     val style = SpanStyle(
         color = colors.matchContent,
@@ -287,7 +373,7 @@ private fun ToolWindowItem.highlightedTitle(colors: RowColors): AnnotatedString 
     )
     return buildAnnotatedString {
         append(title)
-        titleHighlights.forEach { addStyle(style, it.first, it.last + 1) }
+        highlights.forEach { addStyle(style, it.first, it.last + 1) }
     }
 }
 
@@ -325,23 +411,24 @@ internal fun SwingIcon.rasterize(sizePx: Int): BufferedImage? {
 private sealed interface PopupRow {
     val key: String
 
-    data class Section(val title: String) : PopupRow {
-        override val key: String = "section:$title"
+    data class Section(val kind: ToolWindowGroupKind, val title: String) : PopupRow {
+        override val key: String = "section:$kind"
     }
 
-    data class Item(val value: ToolWindowItem) : PopupRow {
-        override val key: String = "item:${value.id}"
+    data class Entry(val entry: ToolWindowEntry, val showsVisibility: Boolean) : PopupRow {
+        override val key: String = entry.key
     }
 }
 
 private fun ToolWindowsUiState.toRows(): List<PopupRow> = buildList {
     groups.forEach { group ->
-        group.kind.title()?.let { add(PopupRow.Section(it)) }
-        group.items.mapTo(this, PopupRow::Item)
+        group.kind.title()?.let { add(PopupRow.Section(group.kind, it)) }
+        group.entries.mapTo(this) { PopupRow.Entry(it, showsVisibility = group.kind != ToolWindowGroupKind.Active) }
     }
 }
 
 private fun ToolWindowGroupKind.title(): String? = when (this) {
+    ToolWindowGroupKind.Pinned -> ToolsFleetBundle.message("popup.section.pinned")
     ToolWindowGroupKind.Active -> ToolsFleetBundle.message("popup.section.active")
     ToolWindowGroupKind.Recent -> ToolsFleetBundle.message("popup.section.recent")
     ToolWindowGroupKind.New -> ToolsFleetBundle.message("popup.section.new")

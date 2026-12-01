@@ -4,9 +4,12 @@ import com.intellij.psi.codeStyle.MinusculeMatcher
 import com.intellij.psi.codeStyle.NameUtil
 import com.intellij.util.text.NameUtilCore
 
-internal class ToolWindowMatcher(query: String) {
-    private val delegate: MinusculeMatcher? =
-        query.toPatternOrNull()?.let { NameUtil.buildMatcher(it).typoTolerant().build() }
+internal class ToolWindowMatcher(query: String, typoTolerant: Boolean = false) {
+    private val delegate: MinusculeMatcher? = query.toPatternOrNull()?.let { pattern ->
+        NameUtil.buildMatcher(pattern)
+            .apply { if (typoTolerant) typoTolerant() }
+            .build()
+    }
 
     fun matchOrNull(text: String): ToolWindowMatch? {
         val matcher = delegate ?: return null

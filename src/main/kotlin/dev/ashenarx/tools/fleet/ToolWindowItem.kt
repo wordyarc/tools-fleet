@@ -10,5 +10,7 @@ internal data class ToolWindowItem(
     val isActive: Boolean,
     val isAvailable: Boolean,
     val shortcut: String? = null,
-    val titleHighlights: List<IntRange> = emptyList(),
+    val tabs: List<ToolWindowTab> = emptyList(),
 )
+
+internal data class ToolWindowTab(val index: Int, val name: String, val icon: Icon? = null)

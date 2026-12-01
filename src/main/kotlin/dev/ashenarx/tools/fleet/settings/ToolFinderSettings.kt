@@ -26,8 +26,19 @@ internal class ToolFinderSettings : SimplePersistentStateComponent<ToolFinderSet
             state.showToolWindowShortcuts = value
         }
 
+    val pinnedToolWindowIds: List<String>
+        get() = state.pinnedToolWindowIds.toList()
+
+    fun isPinned(id: String): Boolean = id in state.pinnedToolWindowIds
+
+    fun togglePinned(id: String) {
+        val ids = state.pinnedToolWindowIds
+        state.pinnedToolWindowIds = (if (id in ids) ids - id else ids + id).toMutableList()
+    }
+
     internal class State : BaseState() {
         var showUnavailableToolWindows by property(false)
         var showToolWindowShortcuts by property(true)
+        var pinnedToolWindowIds by list<String>()
     }
 }
